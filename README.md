@@ -68,27 +68,32 @@ docker compose exec postgres psql -U names_app -d names -c "DELETE FROM names WH
 
 ## Changing the table
 
-The migrations show a column's whole life:
+The migrations show the common changes: add a column, drop it, and rename one.
 
 | Migration | What it does |
 |---|---|
 | `0001` | Creates the `names` table and gives `names_app` its rights |
 | `0002` | Adds an optional `origin` column |
 | `0003` | Drops `origin` again, after the code stopped using it |
+| `0004` | Adds `origin` back |
+| `0005` | Renames `saved_at` to `created_at`, keeping the saved times |
 
 The order keeps the running code working: to add a column, migrate first and then use it in the
 code; to remove one, change the code first and then drop it.
+
+`0005` is written by hand. Autogenerate sees a rename as one new column and one dropped column, which
+would have lost every saved time, so always read a draft before running it.
 
 `docker compose up` applies any new migration before the server starts. To make another one,
 change `db/tables.py`, let Alembic draft the file, and read it before running it:
 
 ```bash
-docker compose run --rm -v ./db:/app/db names-db-migrate alembic revision --autogenerate --rev-id 0004 -m "what changes"
+docker compose run --rm -v ./db:/app/db names-db-migrate alembic revision --autogenerate --rev-id 0006 -m "what changes"
 docker compose up -d --build --wait
 ```
 
 `alembic downgrade -1` undoes the last migration, but not lost data: dropping a column deletes what
-was in it, and undoing `0003` brings `origin` back empty.
+was in it, and adding it back brings it back empty.
 
 ## Files
 

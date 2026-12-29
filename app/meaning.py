@@ -78,7 +78,7 @@ def main() -> int:
     except NotSaved as reason:
         print(f"Not saved. {reason}")
         return 1
-    print(f"Saved as row {saved.id}, at {saved.saved_at:%Y-%m-%d %H:%M:%S %Z}.")
+    print(f"Saved as row {saved.id}, at {saved.created_at:%Y-%m-%d %H:%M:%S %Z}.")
     return 0
 
 

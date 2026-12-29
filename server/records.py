@@ -16,7 +16,7 @@ class Refused(Exception):
 def save_name(engine: Engine, entry: NameMeaning) -> SavedName:
     """INSERT one row. A name that is already saved is refused."""
     with Session(engine) as session, session.begin():  # Commits at the end of the block.
-        row = Name(name=entry.name, meaning=entry.meaning)
+        row = Name(name=entry.name, meaning=entry.meaning, origin=entry.origin)
         session.add(row)
         try:
             # Send the INSERT now, so a duplicate name fails here and not at the commit.
