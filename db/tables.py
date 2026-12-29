@@ -24,5 +24,7 @@ class Name(Base):
     # unique: the same name can't be saved twice; the database itself refuses it.
     name: Mapped[str] = mapped_column(String(100), unique=True)
     meaning: Mapped[str] = mapped_column(String(500))
+    # Added later, so rows saved before have no origin: None (NULL) is allowed.
+    origin: Mapped[str | None] = mapped_column(String(100))
     # Postgres fills this in with the time of the insert.
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
