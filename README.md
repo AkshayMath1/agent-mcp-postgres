@@ -68,16 +68,27 @@ docker compose exec postgres psql -U names_app -d names -c "DELETE FROM names WH
 
 ## Changing the table
 
-Migration `0001` creates the table; `0002` adds an optional `origin` column (the language or
-culture a name comes from). `docker compose up` applies any new migration before the server starts.
-To make another one, change `db/tables.py`, let Alembic draft the file, and read it before running it:
+The migrations show a column's whole life:
+
+| Migration | What it does |
+|---|---|
+| `0001` | Creates the `names` table and gives `names_app` its rights |
+| `0002` | Adds an optional `origin` column |
+| `0003` | Drops `origin` again, after the code stopped using it |
+
+The order keeps the running code working: to add a column, migrate first and then use it in the
+code; to remove one, change the code first and then drop it.
+
+`docker compose up` applies any new migration before the server starts. To make another one,
+change `db/tables.py`, let Alembic draft the file, and read it before running it:
 
 ```bash
-docker compose run --rm -v ./db:/app/db names-db-migrate alembic revision --autogenerate --rev-id 0003 -m "what changes"
+docker compose run --rm -v ./db:/app/db names-db-migrate alembic revision --autogenerate --rev-id 0004 -m "what changes"
 docker compose up -d --build --wait
 ```
 
-`alembic downgrade -1` undoes the last migration. Undoing `0002` drops the column **and the data in it**.
+`alembic downgrade -1` undoes the last migration, but not lost data: dropping a column deletes what
+was in it, and undoing `0003` brings `origin` back empty.
 
 ## Files
 

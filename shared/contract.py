@@ -28,11 +28,6 @@ class NameMeaning(BaseModel):
         max_length=500,
         description="What the name means, in one or two short sentences.",
     )
-    origin: str | None = Field(
-        default=None,
-        max_length=100,
-        description="The language or culture the name comes from, or None if unknown.",
-    )
 
 
 class SavedName(NameMeaning):
