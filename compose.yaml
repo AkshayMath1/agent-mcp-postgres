@@ -1,0 +1,107 @@
+# Services that run in Docker. Start them with: docker compose up -d --build --wait
+# Values like ${POSTGRES_PASSWORD} come from the .env file next to this one.
+# Every published port is bound to 127.0.0.1: reachable from this computer only.
+name: two-doors
+
+services:
+  # The database. Only names-db and the migrations log in to it.
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: names # The image creates this database on its first start.
+      POSTGRES_USER: names_owner # Owns the tables. Only the migrations log in as it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      NAMES_APP_PASSWORD: ${NAMES_APP_PASSWORD:?Set NAMES_APP_PASSWORD in .env} # For the script below.
+    ports:
+      - "127.0.0.1:5434:5432" # For you: psql or a database viewer on this computer.
+    volumes:
+      - postgres-data:/var/lib/postgresql # Kept when containers are removed; deleted only by down -v.
+      - ./deploy/postgres/create-app-login.sh:/docker-entrypoint-initdb.d/create-app-login.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Runs the migrations, then exits. names-db starts only after it succeeds.
+  names-db-migrate:
+    image: two-doors/names-db:local
+    build:
+      context: .
+      dockerfile: deploy/names-db/Dockerfile
+      target: server
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://names_owner:${POSTGRES_PASSWORD}@postgres:5432/names
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # The MCP server: the only door to the database.
+  names-db:
+    image: two-doors/names-db:local
+    build:
+      context: .
+      dockerfile: deploy/names-db/Dockerfile
+      target: server
+    ports:
+      - "127.0.0.1:8200:8200"
+    environment:
+      # Its own login: read and add rows, nothing more.
+      DATABASE_URL: postgresql+psycopg://names_app:${NAMES_APP_PASSWORD}@postgres:5432/names
+      WRITE_KEY: ${WRITE_KEY:?Set WRITE_KEY in .env}
+      READ_KEY: ${READ_KEY:?Set READ_KEY in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      names-db-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8200/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  # The database tests, against a fresh test database in the same Postgres.
+  # Run with: docker compose run --rm --build names-db-tests
+  names-db-tests:
+    profiles: ["tests"] # Not started by a plain docker compose up.
+    image: two-doors/names-db-tests:local
+    build:
+      context: .
+      dockerfile: deploy/names-db/Dockerfile
+      target: tests
+    environment:
+      # No database name at the end: the tests add their own, names_test.
+      TEST_OWNER_URL: postgresql+psycopg://names_owner:${POSTGRES_PASSWORD}@postgres:5432
+      TEST_APP_URL: postgresql+psycopg://names_app:${NAMES_APP_PASSWORD}@postgres:5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The app: the agents, and the code that saves. Run with:
+  #   docker compose run --rm app python -m app.meaning Akshay
+  app:
+    profiles: ["tools"] # Not started by a plain docker compose up.
+    image: two-doors/app:local
+    build:
+      context: .
+      dockerfile: deploy/app/Dockerfile
+    environment:
+      # Only what the app needs: no database password. It reaches names-db by its name.
+      NAMES_DB_URL: http://names-db:8200
+      WRITE_KEY: ${WRITE_KEY:?Set WRITE_KEY in .env}
+      READ_KEY: ${READ_KEY:?Set READ_KEY in .env}
+      OLLAMA_HOST: http://host.docker.internal:11434 # Ollama runs on this computer, outside Docker.
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # A special Docker word: "this computer's address".
+    depends_on:
+      names-db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

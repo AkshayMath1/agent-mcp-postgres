@@ -1,0 +1,9 @@
+# Secrets and local state
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# The study guide, kept on your computer only
+two-doors-guide.html

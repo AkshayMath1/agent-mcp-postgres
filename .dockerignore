@@ -1,0 +1,9 @@
+# Docker builds see only what is left. Keys and local state stay out of every image.
+.env
+.env.*
+.git/
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+two-doors-guide.html
