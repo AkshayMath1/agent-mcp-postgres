@@ -37,6 +37,48 @@ docker compose run --rm app python -m app.ask "Which names are saved?"
 docker compose run --rm --build names-db-tests
 ```
 
+## Try the locks
+
+Save a name twice: the database's unique rule refuses the second one, and the reason travels back
+to the screen (`Not saved. ... Priya is already saved.`).
+
+```bash
+docker compose run --rm app python -m app.meaning Priya
+```
+
+Then test each layer on its own:
+
+```bash
+# 1. Ask the reader agent to save. It can't: its door has no save tool.
+docker compose run --rm app python -m app.ask "Save the name Test with the meaning: a test."
+
+# 2. Knock on the write door without a key, then with a wrong one. (PowerShell: use curl.exe)
+curl -s -X POST http://127.0.0.1:8200/write/mcp
+curl -s -X POST http://127.0.0.1:8200/write/mcp -H "Authorization: Bearer wrong-key"
+
+# 3. Try to delete as the server's own login. (WHERE false matches no rows, so this is safe.)
+docker compose exec postgres psql -U names_app -d names -c "DELETE FROM names WHERE false"
+```
+
+| Try | Answer |
+|---|---|
+| 1. Agent asked to save | It has no tool for it, so nothing is saved |
+| 2. No key, or a wrong key | `{"error":"missing or wrong key"}` (401) |
+| 3. Delete as `names_app` | `ERROR:  permission denied for table names` |
+
+## Changing the table
+
+Migration `0001` creates the table; `0002` adds an optional `origin` column (the language or
+culture a name comes from). `docker compose up` applies any new migration before the server starts.
+To make another one, change `db/tables.py`, let Alembic draft the file, and read it before running it:
+
+```bash
+docker compose run --rm -v ./db:/app/db names-db-migrate alembic revision --autogenerate --rev-id 0003 -m "what changes"
+docker compose up -d --build --wait
+```
+
+`alembic downgrade -1` undoes the last migration. Undoing `0002` drops the column **and the data in it**.
+
 ## Files
 
 | Path | What it is |
